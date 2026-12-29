@@ -6,6 +6,7 @@ const timerEl = document.getElementById("timer");
 const levelProgressEl = document.getElementById("level-progress");
 const highScoreEl = document.getElementById("high-score");
 const roomBtn = document.getElementById("room-btn");
+const muteBtn = document.getElementById("mute-btn");
 const startOverlay = document.getElementById("start-overlay");
 const startBtn = document.getElementById("start-btn");
 
@@ -19,7 +20,68 @@ const gameState = {
   tideLevel: 0.5, // 0 = Low Tide, 1 = High Tide
   tideReceding: false,
   level: 1, // 1 = Easy Tutorial, 2 = Advanced Multi-Node
+  muted: false,
 };
+
+// Web Audio API: ambient background music + button sound effects
+let audioCtx = null;
+let bgmTimer = null;
+
+function ensureAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx.state === "suspended") {
+    audioCtx.resume();
+  }
+}
+
+function playButtonSound(freq = 520) {
+  if (gameState.muted) return;
+  ensureAudio();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(freq * 1.4, audioCtx.currentTime + 0.08);
+  gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + 0.1);
+}
+
+function startBackgroundMusic() {
+  if (bgmTimer || gameState.muted) return;
+  ensureAudio();
+  const notes = [261.63, 329.63, 392.0, 523.25, 392.0, 329.63];
+  let step = 0;
+  bgmTimer = setInterval(() => {
+    if (gameState.muted || !gameState.running) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(notes[step % notes.length], audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.03, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.65);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.65);
+    step++;
+  }, 700);
+}
+
+function toggleMute() {
+  gameState.muted = !gameState.muted;
+  muteBtn.textContent = gameState.muted ? "Sound: Off" : "Sound: On";
+  muteBtn.classList.toggle("muted", gameState.muted);
+  if (!gameState.muted) {
+    playButtonSound(600);
+    if (gameState.running) startBackgroundMusic();
+  }
+}
 
 const keys = {
   left: false,
@@ -919,6 +981,8 @@ function startGame() {
   timerEl.textContent = "00:00";
   updateLevelProgress();
   startOverlay.classList.add("hidden");
+  playButtonSound(660);
+  startBackgroundMusic();
   gameState.lastTime = performance.now();
   requestAnimationFrame(gameLoop);
 }
@@ -928,9 +992,11 @@ function toggleRoom() {
   const isZero = gameState.room === "zero";
   roomBtn.textContent = isZero ? "Zero-Friction" : "High-Friction";
   roomBtn.classList.toggle("zero-friction", isZero);
+  playButtonSound(480);
 }
 
 roomBtn.addEventListener("click", toggleRoom);
+muteBtn.addEventListener("click", toggleMute);
 startBtn.addEventListener("click", startGame);
 
 window.addEventListener("keydown", (event) => {

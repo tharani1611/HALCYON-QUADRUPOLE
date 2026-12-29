@@ -76,6 +76,11 @@ body {
   background: #7dd3fc;
 }
 
+.hud-btn.muted {
+  background: #475569;
+  color: #e2e8f0;
+}
+
 .screen-container {
   position: relative;
   width: 100%;
