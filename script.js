@@ -2,6 +2,8 @@ const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
 
 const scoreEl = document.getElementById("score");
+const timerEl = document.getElementById("timer");
+const levelProgressEl = document.getElementById("level-progress");
 const highScoreEl = document.getElementById("high-score");
 const roomBtn = document.getElementById("room-btn");
 const startOverlay = document.getElementById("start-overlay");
@@ -12,6 +14,7 @@ const gameState = {
   score: 0,
   highScore: Number(localStorage.getItem("gameHighScore") || 0),
   lastTime: 0,
+  elapsedTime: 0,
   room: "high", // "high" = High-Friction Room, "zero" = Zero-Friction Room
   tideLevel: 0.5, // 0 = Low Tide, 1 = High Tide
   tideReceding: false,
@@ -87,6 +90,14 @@ const ions = Array.from({ length: 12 }, (_, i) => {
 
 highScoreEl.textContent = gameState.highScore;
 
+function updateLevelProgress() {
+  if (gameState.level === 1) {
+    levelProgressEl.textContent = `Lv 1 (${Math.min(gameState.score, 100)}/100)`;
+  } else {
+    levelProgressEl.textContent = "Lv 2 (MAX)";
+  }
+}
+
 function updateScore(points) {
   gameState.score += points;
   scoreEl.textContent = gameState.score;
@@ -94,6 +105,7 @@ function updateScore(points) {
   if (gameState.score >= 100 && gameState.level === 1) {
     gameState.level = 2;
   }
+  updateLevelProgress();
 
   if (gameState.score > gameState.highScore) {
     gameState.highScore = gameState.score;
@@ -882,6 +894,12 @@ function gameLoop(timestamp) {
   gameState.tideReceding = gameState.tideLevel < prevTide;
 
   if (gameState.running) {
+    gameState.elapsedTime += deltaTime;
+    const totalSec = Math.floor(gameState.elapsedTime);
+    const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
+    const secs = String(totalSec % 60).padStart(2, "0");
+    timerEl.textContent = `${mins}:${secs}`;
+
     updatePlayer(deltaTime);
     updateIons(deltaTime, timestamp / 1000);
   }
@@ -896,7 +914,10 @@ function startGame() {
   if (gameState.running) return;
   gameState.running = true;
   gameState.score = 0;
+  gameState.elapsedTime = 0;
   scoreEl.textContent = "0";
+  timerEl.textContent = "00:00";
+  updateLevelProgress();
   startOverlay.classList.add("hidden");
   gameState.lastTime = performance.now();
   requestAnimationFrame(gameLoop);
@@ -938,6 +959,7 @@ window.addEventListener("keydown", (event) => {
   if (event.code === "KeyR") toggleRoom();
   if (event.code === "KeyL") {
     gameState.level = gameState.level === 1 ? 2 : 1;
+    updateLevelProgress();
   }
 });
 
