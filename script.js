@@ -9,13 +9,19 @@ const roomBtn = document.getElementById("room-btn");
 const muteBtn = document.getElementById("mute-btn");
 const startOverlay = document.getElementById("start-overlay");
 const startBtn = document.getElementById("start-btn");
+const endOverlay = document.getElementById("end-overlay");
+const endTitle = document.getElementById("end-title");
+const endMessage = document.getElementById("end-message");
+const restartBtn = document.getElementById("restart-btn");
+const menuBtn = document.getElementById("menu-btn");
 
 const gameState = {
   running: false,
   score: 0,
   highScore: Number(localStorage.getItem("gameHighScore") || 0),
   lastTime: 0,
-  elapsedTime: 0,
+  timeLeft: 90,
+  targetScore: 200,
   room: "high", // "high" = High-Friction Room, "zero" = Zero-Friction Room
   tideLevel: 0.5, // 0 = Low Tide, 1 = High Tide
   tideReceding: false,
@@ -173,6 +179,10 @@ function updateScore(points) {
     gameState.highScore = gameState.score;
     highScoreEl.textContent = gameState.highScore;
     localStorage.setItem("gameHighScore", String(gameState.highScore));
+  }
+
+  if (gameState.score >= gameState.targetScore && gameState.running) {
+    endGame(true);
   }
 }
 
@@ -956,14 +966,18 @@ function gameLoop(timestamp) {
   gameState.tideReceding = gameState.tideLevel < prevTide;
 
   if (gameState.running) {
-    gameState.elapsedTime += deltaTime;
-    const totalSec = Math.floor(gameState.elapsedTime);
+    gameState.timeLeft = Math.max(0, gameState.timeLeft - deltaTime);
+    const totalSec = Math.ceil(gameState.timeLeft);
     const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
     const secs = String(totalSec % 60).padStart(2, "0");
     timerEl.textContent = `${mins}:${secs}`;
 
-    updatePlayer(deltaTime);
-    updateIons(deltaTime, timestamp / 1000);
+    if (gameState.timeLeft <= 0) {
+      endGame(false);
+    } else {
+      updatePlayer(deltaTime);
+      updateIons(deltaTime, timestamp / 1000);
+    }
   }
   render(deltaTime, timestamp);
 
@@ -972,19 +986,38 @@ function gameLoop(timestamp) {
   }
 }
 
+function endGame(victory) {
+  gameState.running = false;
+  endTitle.textContent = victory ? "Victory!" : "Game Over";
+  endMessage.textContent = victory
+    ? `Objective completed! Final Score: ${gameState.score}`
+    : `Time ran out! Final Score: ${gameState.score}`;
+  endOverlay.classList.remove("hidden");
+  playButtonSound(victory ? 780 : 280);
+}
+
 function startGame() {
   if (gameState.running) return;
   gameState.running = true;
   gameState.score = 0;
-  gameState.elapsedTime = 0;
+  gameState.level = 1;
+  gameState.timeLeft = 90;
   scoreEl.textContent = "0";
-  timerEl.textContent = "00:00";
+  timerEl.textContent = "01:30";
   updateLevelProgress();
   startOverlay.classList.add("hidden");
+  endOverlay.classList.add("hidden");
   playButtonSound(660);
   startBackgroundMusic();
   gameState.lastTime = performance.now();
   requestAnimationFrame(gameLoop);
+}
+
+function goToMainMenu() {
+  gameState.running = false;
+  endOverlay.classList.add("hidden");
+  startOverlay.classList.remove("hidden");
+  playButtonSound(440);
 }
 
 function toggleRoom() {
@@ -998,6 +1031,8 @@ function toggleRoom() {
 roomBtn.addEventListener("click", toggleRoom);
 muteBtn.addEventListener("click", toggleMute);
 startBtn.addEventListener("click", startGame);
+restartBtn.addEventListener("click", startGame);
+menuBtn.addEventListener("click", goToMainMenu);
 
 window.addEventListener("keydown", (event) => {
   if (event.code === "Space") {
