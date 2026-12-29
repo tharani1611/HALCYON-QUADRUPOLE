@@ -30,7 +30,14 @@ const player = {
   accel: 12,
   facing: 1,
   interactTimer: 0,
+  // Four poles: Top, Right, Bottom, Left (1 = North/Outward, -1 = South/Inward)
+  poles: [1, -1, 1, -1],
 };
+
+const magneticUnits = [
+  { x: 235, y: 425, radius: 14, poles: [1, -1, 1, -1] },
+  { x: 475, y: 438, radius: 14, poles: [-1, 1, -1, 1] },
+];
 
 highScoreEl.textContent = gameState.highScore;
 
@@ -363,9 +370,93 @@ function drawPlayer(timeSec) {
   ctx.restore();
 }
 
+function getPolePositions(unit) {
+  const dist = unit.radius + 16;
+  return [
+    { x: unit.x, y: unit.y - dist, angle: -Math.PI / 2, label: "N/S" }, // Top
+    { x: unit.x + dist, y: unit.y, angle: 0, label: "N/S" },           // Right
+    { x: unit.x, y: unit.y + dist, angle: Math.PI / 2, label: "N/S" },  // Bottom
+    { x: unit.x - dist, y: unit.y, angle: Math.PI, label: "N/S" },      // Left
+  ];
+}
+
+function drawQuadrupoleField(unit, timeSec) {
+  const positions = getPolePositions(unit);
+  const fieldRadius = unit.radius + 32;
+
+  // Subtle quadrupole field rings/arcs
+  ctx.save();
+  ctx.strokeStyle = "rgba(186, 230, 253, 0.3)";
+  ctx.lineWidth = 1.2;
+  ctx.setLineDash([4, 4]);
+  ctx.lineDashOffset = -timeSec * 18;
+  ctx.beginPath();
+  ctx.arc(unit.x, unit.y, fieldRadius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Draw the 4 interactive poles
+  positions.forEach((pos, idx) => {
+    const dir = unit.poles[idx]; // 1 = North (red), -1 = South (blue)
+    const isNorth = dir === 1;
+    const color = isNorth ? "#ef4444" : "#3b82f6";
+
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+
+    // Pole node
+    ctx.fillStyle = color;
+    ctx.strokeStyle = "#f8fafc";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Direction arrow (outward for North, inward for South)
+    ctx.rotate(pos.angle);
+    ctx.strokeStyle = "#f8fafc";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    if (isNorth) {
+      ctx.moveTo(9, 0);
+      ctx.lineTo(17, 0);
+      ctx.lineTo(14, -3);
+      ctx.moveTo(17, 0);
+      ctx.lineTo(14, 3);
+    } else {
+      ctx.moveTo(17, 0);
+      ctx.lineTo(9, 0);
+      ctx.lineTo(12, -3);
+      ctx.moveTo(9, 0);
+      ctx.lineTo(12, 3);
+    }
+    ctx.stroke();
+    ctx.restore();
+  });
+}
+
+function flipPole(unit, poleIndex) {
+  unit.poles[poleIndex] *= -1;
+}
+
+function rotatePoles(unit, clockwise = true) {
+  if (clockwise) {
+    unit.poles.unshift(unit.poles.pop());
+  } else {
+    unit.poles.push(unit.poles.shift());
+  }
+}
+
 function render(deltaTime, timestamp = 0) {
   const timeSec = timestamp / 1000;
   drawSeasideBackground(deltaTime, timeSec);
+
+  for (const unit of magneticUnits) {
+    drawQuadrupoleField(unit, timeSec);
+  }
+
+  drawQuadrupoleField(player, timeSec);
   drawPlayer(timeSec);
 }
 
@@ -410,6 +501,33 @@ window.addEventListener("keydown", (event) => {
   if (event.code === "ArrowRight" || event.code === "KeyD") keys.right = true;
   if (event.code === "ArrowUp" || event.code === "KeyW") keys.up = true;
   if (event.code === "ArrowDown" || event.code === "KeyS") keys.down = true;
+
+  // Number keys 1-4 flip the 4 player poles (Top, Right, Bottom, Left); Q/E rotate them
+  if (event.code === "Digit1") flipPole(player, 0);
+  if (event.code === "Digit2") flipPole(player, 1);
+  if (event.code === "Digit3") flipPole(player, 2);
+  if (event.code === "Digit4") flipPole(player, 3);
+  if (event.code === "KeyQ") rotatePoles(player, false);
+  if (event.code === "KeyE") rotatePoles(player, true);
+});
+
+canvas.addEventListener("click", (event) => {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const clickX = (event.clientX - rect.left) * scaleX;
+  const clickY = (event.clientY - rect.top) * scaleY;
+
+  const allUnits = [player, ...magneticUnits];
+  for (const unit of allUnits) {
+    const positions = getPolePositions(unit);
+    for (let i = 0; i < positions.length; i++) {
+      if (Math.hypot(clickX - positions[i].x, clickY - positions[i].y) <= 14) {
+        flipPole(unit, i);
+        return;
+      }
+    }
+  }
 });
 
 window.addEventListener("keyup", (event) => {
