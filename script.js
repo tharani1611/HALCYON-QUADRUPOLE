@@ -3,6 +3,7 @@ const ctx = canvas.getContext("2d");
 
 const scoreEl = document.getElementById("score");
 const highScoreEl = document.getElementById("high-score");
+const roomBtn = document.getElementById("room-btn");
 const startOverlay = document.getElementById("start-overlay");
 const startBtn = document.getElementById("start-btn");
 
@@ -11,6 +12,7 @@ const gameState = {
   score: 0,
   highScore: Number(localStorage.getItem("gameHighScore") || 0),
   lastTime: 0,
+  room: "high", // "high" = High-Friction Room, "zero" = Zero-Friction Room
 };
 
 const keys = {
@@ -300,19 +302,35 @@ function updatePlayer(deltaTime) {
     player.facing = inputX > 0 ? 1 : -1;
   }
 
+  const isZeroFriction = gameState.room === "zero";
   const targetVx = inputX * player.speed;
   const targetVy = inputY * player.speed;
-  const blend = 1 - Math.exp(-player.accel * deltaTime);
 
-  player.vx += (targetVx - player.vx) * blend;
-  player.vy += (targetVy - player.vy) * blend;
+  if (isZeroFriction) {
+    // Zero-friction room: low acceleration, almost no damping (glides with momentum)
+    if (inputX !== 0) player.vx += (targetVx - player.vx) * (1 - Math.exp(-2.2 * deltaTime));
+    if (inputY !== 0) player.vy += (targetVy - player.vy) * (1 - Math.exp(-2.2 * deltaTime));
+    player.vx *= 0.996;
+    player.vy *= 0.996;
+  } else {
+    // High-friction room: snappy response and quick stopping
+    const blend = 1 - Math.exp(-16 * deltaTime);
+    player.vx += (targetVx - player.vx) * blend;
+    player.vy += (targetVy - player.vy) * blend;
+  }
 
   player.x += player.vx * deltaTime;
   player.y += player.vy * deltaTime;
 
-  // Keep player inside the game screen
-  player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x));
-  player.y = Math.max(player.radius + 10, Math.min(canvas.height - player.radius, player.y));
+  // Keep player inside the game screen (bounce softly in zero-friction)
+  if (player.x < player.radius || player.x > canvas.width - player.radius) {
+    player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x));
+    player.vx = isZeroFriction ? -player.vx * 0.7 : 0;
+  }
+  if (player.y < player.radius + 10 || player.y > canvas.height - player.radius) {
+    player.y = Math.max(player.radius + 10, Math.min(canvas.height - player.radius, player.y));
+    player.vy = isZeroFriction ? -player.vy * 0.7 : 0;
+  }
 
   if (player.interactTimer > 0) {
     player.interactTimer = Math.max(0, player.interactTimer - deltaTime);
@@ -625,8 +643,11 @@ function updateIons(deltaTime, timeSec) {
         continue;
       }
     } else {
-      const step = ion.speed * deltaTime;
-      const wobble = Math.sin(timeSec * 5 + ion.phase) * 10 * deltaTime;
+      const isZeroFriction = gameState.room === "zero";
+      const speedMult = isZeroFriction ? 1.45 : 0.9;
+      const wobbleAmp = isZeroFriction ? 18 : 6;
+      const step = ion.speed * speedMult * deltaTime;
+      const wobble = Math.sin(timeSec * 5 + ion.phase) * wobbleAmp * deltaTime;
       const nx = dx / dist;
       const ny = dy / dist;
       // Move along tube direction with subtle perpendicular oscillation
@@ -715,6 +736,14 @@ function startGame() {
   requestAnimationFrame(gameLoop);
 }
 
+function toggleRoom() {
+  gameState.room = gameState.room === "high" ? "zero" : "high";
+  const isZero = gameState.room === "zero";
+  roomBtn.textContent = isZero ? "Zero-Friction" : "High-Friction";
+  roomBtn.classList.toggle("zero-friction", isZero);
+}
+
+roomBtn.addEventListener("click", toggleRoom);
 startBtn.addEventListener("click", startGame);
 
 window.addEventListener("keydown", (event) => {
@@ -740,6 +769,7 @@ window.addEventListener("keydown", (event) => {
   if (event.code === "Digit4") flipPole(player, 3);
   if (event.code === "KeyQ") rotatePoles(player, false);
   if (event.code === "KeyE") rotatePoles(player, true);
+  if (event.code === "KeyR") toggleRoom();
 });
 
 canvas.addEventListener("click", (event) => {

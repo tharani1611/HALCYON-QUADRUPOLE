@@ -56,6 +56,26 @@ body {
   color: #38bdf8;
 }
 
+.hud-btn {
+  padding: 0.35rem 0.85rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #0f172a;
+  background: #fde68a;
+  border: none;
+  border-radius: 9999px;
+  cursor: pointer;
+  transition: transform 0.12s ease, background-color 0.15s ease;
+}
+
+.hud-btn:hover {
+  transform: translateY(-1px);
+}
+
+.hud-btn.zero-friction {
+  background: #7dd3fc;
+}
+
 .screen-container {
   position: relative;
   width: 100%;
