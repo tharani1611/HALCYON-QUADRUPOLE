@@ -68,6 +68,7 @@ const tubeWaypoints = [
 
 const tubeRadius = 24;
 let destinationPulse = 0;
+const deliveryPopups = [];
 
 const ions = Array.from({ length: 12 }, (_, i) => {
   const start = tubeWaypoints[0];
@@ -715,6 +716,8 @@ function updateIons(deltaTime, timeSec) {
       if (ion.waypointIndex >= tubeWaypoints.length) {
         updateScore(25);
         destinationPulse = 1;
+        const dest = tubeWaypoints[tubeWaypoints.length - 1];
+        deliveryPopups.push({ x: dest.x, y: dest.y - 18, life: 0.9 });
         ion.waypointIndex = 1;
         ion.x = tubeWaypoints[0].x;
         ion.y = tubeWaypoints[0].y + (Math.random() - 0.5) * 16;
@@ -774,6 +777,23 @@ function drawIons(timeSec) {
     ctx.beginPath();
     ctx.arc(ion.x, ion.y, ion.radius * 0.45, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
+  }
+
+  // Draw floating "+25" delivery popups at GOAL
+  for (let i = deliveryPopups.length - 1; i >= 0; i--) {
+    const p = deliveryPopups[i];
+    p.y -= 28 * 0.016;
+    p.life -= 0.016;
+    if (p.life <= 0) {
+      deliveryPopups.splice(i, 1);
+      continue;
+    }
+    ctx.save();
+    ctx.fillStyle = `rgba(94, 234, 212, ${p.life})`;
+    ctx.font = "800 14px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("+25", p.x, p.y);
     ctx.restore();
   }
 }
