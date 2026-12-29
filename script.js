@@ -337,11 +337,6 @@ function updatePlayer(deltaTime) {
   player.x += player.vx * deltaTime;
   player.y += player.vy * deltaTime;
 
-  // Tide current gently pushes the player during high tide
-  if (gameState.tideLevel > 0.65 && player.y > 320) {
-    player.x += (gameState.tideLevel - 0.65) * 45 * deltaTime;
-  }
-
   // Keep player inside the game screen (bounce softly in zero-friction)
   if (player.x < player.radius || player.x > canvas.width - player.radius) {
     player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x));
@@ -791,6 +786,25 @@ function drawRoomIndicator() {
   ctx.restore();
 }
 
+function drawTutorialHint() {
+  const hint =
+    gameState.score > 0
+      ? "Great! Ions reached GOAL. Keep guiding them!"
+      : "Level 1: Click poles (or press 1-4 / Q / E) to guide ions to GOAL";
+
+  ctx.save();
+  ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+  ctx.beginPath();
+  ctx.roundRect(canvas.width / 2 - 235, canvas.height - 38, 470, 26, 13);
+  ctx.fill();
+
+  ctx.fillStyle = "#e0f2fe";
+  ctx.font = "600 12px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(hint, canvas.width / 2, canvas.height - 21);
+  ctx.restore();
+}
+
 function render(deltaTime, timestamp = 0) {
   const timeSec = timestamp / 1000;
   drawSeasideBackground(deltaTime, timeSec);
@@ -804,6 +818,7 @@ function render(deltaTime, timestamp = 0) {
   drawQuadrupoleField(player, timeSec);
   drawPlayer(timeSec);
   drawRoomIndicator();
+  drawTutorialHint();
 }
 
 function gameLoop(timestamp) {
