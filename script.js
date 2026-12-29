@@ -697,6 +697,26 @@ function drawIons(timeSec) {
   }
 }
 
+function drawRoomIndicator() {
+  const isZero = gameState.room === "zero";
+  const label = isZero ? "ZERO-FRICTION ROOM" : "HIGH-FRICTION ROOM";
+
+  ctx.save();
+  ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+  ctx.strokeStyle = isZero ? "#38bdf8" : "#fbbf24";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(14, 14, 190, 30, 15);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = isZero ? "#7dd3fc" : "#fde68a";
+  ctx.font = "700 12px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(label, 109, 33);
+  ctx.restore();
+}
+
 function render(deltaTime, timestamp = 0) {
   const timeSec = timestamp / 1000;
   drawSeasideBackground(deltaTime, timeSec);
@@ -709,6 +729,7 @@ function render(deltaTime, timestamp = 0) {
 
   drawQuadrupoleField(player, timeSec);
   drawPlayer(timeSec);
+  drawRoomIndicator();
 }
 
 function gameLoop(timestamp) {
