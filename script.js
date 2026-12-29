@@ -26,85 +26,215 @@ function updateScore(points) {
   }
 }
 
-const bubbles = Array.from({ length: 28 }, () => ({
-  x: Math.random() * canvas.width,
-  y: Math.random() * canvas.height,
-  radius: 2 + Math.random() * 5,
-  speed: 18 + Math.random() * 32,
-  drift: (Math.random() - 0.5) * 14,
-}));
+const clouds = [
+  { x: 110, y: 65, scale: 1.0, speed: 6 },
+  { x: 370, y: 45, scale: 0.8, speed: 4.5 },
+  { x: 630, y: 78, scale: 1.15, speed: 7 },
+];
+
+const gulls = [
+  { x: 220, y: 95, phase: 0 },
+  { x: 255, y: 82, phase: 1.4 },
+  { x: 540, y: 65, phase: 2.6 },
+];
+
+const rocks = [
+  { x: 75, y: 390, rx: 52, ry: 32, color: "#475569", highlight: "#64748b" },
+  { x: 130, y: 410, rx: 34, ry: 22, color: "#334155", highlight: "#475569" },
+  { x: 660, y: 375, rx: 64, ry: 38, color: "#475569", highlight: "#64748b" },
+  { x: 725, y: 405, rx: 45, ry: 28, color: "#334155", highlight: "#475569" },
+  { x: 595, y: 415, rx: 28, ry: 18, color: "#3f4e63", highlight: "#64748b" },
+];
+
+const tidepools = [
+  { x: 235, y: 425, rx: 58, ry: 18 },
+  { x: 475, y: 438, rx: 72, ry: 20 },
+];
 
 function clearScreen() {
-  const oceanGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  oceanGrad.addColorStop(0, "#0ea5e9");
-  oceanGrad.addColorStop(0.35, "#0369a1");
-  oceanGrad.addColorStop(1, "#062033");
-  ctx.fillStyle = oceanGrad;
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, canvas.height * 0.55);
+  skyGrad.addColorStop(0, "#38bdf8");
+  skyGrad.addColorStop(0.6, "#7dd3fc");
+  skyGrad.addColorStop(1, "#bae6fd");
+  ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 }
 
-function drawOceanBackground(deltaTime, timeSec) {
+function drawCloud(x, y, scale) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+  ctx.beginPath();
+  ctx.arc(0, 0, 18, 0, Math.PI * 2);
+  ctx.arc(20, -6, 22, 0, Math.PI * 2);
+  ctx.arc(42, 0, 16, 0, Math.PI * 2);
+  ctx.arc(20, 8, 18, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawSeagull(x, y, flap) {
+  ctx.save();
+  ctx.strokeStyle = "#334155";
+  ctx.lineWidth = 2;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(x - 10, y + flap);
+  ctx.quadraticCurveTo(x - 4, y - 5, x, y);
+  ctx.quadraticCurveTo(x + 4, y - 5, x + 10, y + flap);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawSeasideBackground(deltaTime, timeSec) {
   clearScreen();
 
-  // Sunbeams from the surface
-  ctx.save();
-  for (let i = 0; i < 4; i++) {
-    const beamX = 120 + i * 190 + Math.sin(timeSec * 0.4 + i) * 15;
-    const beamGrad = ctx.createLinearGradient(beamX, 0, beamX + 60, canvas.height * 0.85);
-    beamGrad.addColorStop(0, "rgba(224, 242, 254, 0.16)");
-    beamGrad.addColorStop(1, "rgba(224, 242, 254, 0)");
-    ctx.fillStyle = beamGrad;
+  // Warm sun
+  const sunGrad = ctx.createRadialGradient(680, 75, 10, 680, 75, 70);
+  sunGrad.addColorStop(0, "rgba(254, 249, 195, 0.95)");
+  sunGrad.addColorStop(0.4, "rgba(253, 224, 71, 0.45)");
+  sunGrad.addColorStop(1, "rgba(253, 224, 71, 0)");
+  ctx.fillStyle = sunGrad;
+  ctx.beginPath();
+  ctx.arc(680, 75, 70, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Drifting clouds
+  for (const c of clouds) {
+    c.x += c.speed * deltaTime;
+    if (c.x - 60 > canvas.width) c.x = -80;
+    drawCloud(c.x, c.y, c.scale);
+  }
+
+  // Seagulls
+  for (const g of gulls) {
+    const flap = Math.sin(timeSec * 4 + g.phase) * 3;
+    drawSeagull(g.x, g.y + Math.sin(timeSec + g.phase) * 2, flap);
+  }
+
+  // Distant ocean water
+  const horizonY = 215;
+  const oceanGrad = ctx.createLinearGradient(0, horizonY, 0, 360);
+  oceanGrad.addColorStop(0, "#0284c7");
+  oceanGrad.addColorStop(0.55, "#0ea5e9");
+  oceanGrad.addColorStop(1, "#38bdf8");
+  ctx.fillStyle = oceanGrad;
+  ctx.fillRect(0, horizonY, canvas.width, 155);
+
+  // Animated ocean waves & seafoam
+  for (let layer = 0; layer < 3; layer++) {
+    const baseY = 245 + layer * 34;
     ctx.beginPath();
-    ctx.moveTo(beamX - 25, 0);
-    ctx.lineTo(beamX + 35, 0);
-    ctx.lineTo(beamX + 120, canvas.height * 0.85);
-    ctx.lineTo(beamX - 60, canvas.height * 0.85);
+    ctx.moveTo(0, baseY);
+    for (let x = 0; x <= canvas.width; x += 20) {
+      const y = baseY + Math.sin(x * 0.02 + timeSec * (1.2 + layer * 0.3) + layer) * (4 + layer);
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(canvas.width, 370);
+    ctx.lineTo(0, 370);
     ctx.closePath();
+    ctx.fillStyle = layer === 2 ? "rgba(224, 242, 254, 0.35)" : "rgba(14, 165, 233, 0.45)";
     ctx.fill();
   }
-  ctx.restore();
 
-  // Gentle ocean floor silhouette
-  ctx.fillStyle = "#041827";
+  // Sandy shoreline
+  const sandGrad = ctx.createLinearGradient(0, 330, 0, canvas.height);
+  sandGrad.addColorStop(0, "#fde68a");
+  sandGrad.addColorStop(0.3, "#fcd34d");
+  sandGrad.addColorStop(1, "#d97706");
+  ctx.fillStyle = sandGrad;
   ctx.beginPath();
-  ctx.moveTo(0, canvas.height);
-  for (let x = 0; x <= canvas.width; x += 20) {
-    const y = canvas.height - 32 + Math.sin(x * 0.015) * 10 + Math.cos(x * 0.03) * 5;
+  ctx.moveTo(0, 345);
+  for (let x = 0; x <= canvas.width; x += 25) {
+    const y = 345 + Math.sin(x * 0.01) * 12;
     ctx.lineTo(x, y);
   }
   ctx.lineTo(canvas.width, canvas.height);
+  ctx.lineTo(0, canvas.height);
   ctx.closePath();
   ctx.fill();
 
-  // Rising bubbles
-  ctx.strokeStyle = "rgba(186, 230, 253, 0.55)";
-  ctx.fillStyle = "rgba(224, 242, 254, 0.18)";
-  ctx.lineWidth = 1.2;
-
-  for (const b of bubbles) {
-    b.y -= b.speed * deltaTime;
-    b.x += b.drift * deltaTime;
-    if (b.y + b.radius < 0) {
-      b.y = canvas.height + b.radius;
-      b.x = Math.random() * canvas.width;
-    }
-
+  // Tidepools
+  for (const pool of tidepools) {
+    // Pool rim
+    ctx.fillStyle = "#b45309";
     ctx.beginPath();
-    ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+    ctx.ellipse(pool.x, pool.y + 2, pool.rx + 4, pool.ry + 3, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    // Shimmering tidepool water
+    const poolGrad = ctx.createRadialGradient(pool.x - 10, pool.y - 4, 4, pool.x, pool.y, pool.rx);
+    poolGrad.addColorStop(0, "#7dd3fc");
+    poolGrad.addColorStop(0.7, "#0284c7");
+    poolGrad.addColorStop(1, "#0369a1");
+    ctx.fillStyle = poolGrad;
+    ctx.beginPath();
+    ctx.ellipse(pool.x, pool.y, pool.rx, pool.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Gentle water ripple
+    ctx.strokeStyle = "rgba(224, 242, 254, 0.55)";
+    ctx.lineWidth = 1.5;
+    const rippleOffset = Math.sin(timeSec * 2 + pool.x) * 3;
+    ctx.beginPath();
+    ctx.ellipse(pool.x + rippleOffset, pool.y - 2, pool.rx * 0.45, pool.ry * 0.35, 0, 0, Math.PI * 2);
     ctx.stroke();
+  }
+
+  // Starfish & seashells in/near tidepools
+  ctx.fillStyle = "#f97316";
+  ctx.beginPath();
+  ctx.arc(235, 428, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#fef3c7";
+  ctx.beginPath();
+  ctx.arc(355, 412, 4, 0, Math.PI * 2);
+  ctx.arc(560, 452, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Coastal rocks
+  for (const r of rocks) {
+    ctx.fillStyle = r.color;
+    ctx.beginPath();
+    ctx.ellipse(r.x, r.y, r.rx, r.ry, 0, Math.PI, Math.PI * 2);
+    ctx.lineTo(r.x + r.rx, r.y + 8);
+    ctx.lineTo(r.x - r.rx, r.y + 8);
+    ctx.closePath();
+    ctx.fill();
+
+    // Rock highlight
+    ctx.fillStyle = r.highlight;
+    ctx.beginPath();
+    ctx.ellipse(r.x - r.rx * 0.2, r.y - r.ry * 0.35, r.rx * 0.45, r.ry * 0.25, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Swaying coastal grass tufts
+  ctx.strokeStyle = "#15803d";
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = "round";
+  const grassSpots = [28, 42, 760, 776];
+  for (const gx of grassSpots) {
+    for (let blade = -1; blade <= 1; blade++) {
+      const sway = Math.sin(timeSec * 2 + gx + blade) * 4;
+      ctx.beginPath();
+      ctx.moveTo(gx + blade * 5, 495);
+      ctx.quadraticCurveTo(gx + blade * 7 + sway, 468, gx + blade * 10 + sway, 450);
+      ctx.stroke();
+    }
   }
 }
 
 function render(deltaTime, timestamp = 0) {
-  drawOceanBackground(deltaTime, timestamp / 1000);
+  drawSeasideBackground(deltaTime, timestamp / 1000);
 
   // Placeholder ready indicator when running
   if (gameState.running) {
-    ctx.fillStyle = "#e0f2fe";
-    ctx.font = "600 18px system-ui, sans-serif";
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "700 18px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("Ocean Odyssey — Ready to Play", canvas.width / 2, canvas.height / 2);
+    ctx.fillText("Ocean Odyssey — Seaside Ready", canvas.width / 2, 40);
   }
 }
 
