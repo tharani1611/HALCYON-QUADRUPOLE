@@ -26,39 +26,85 @@ function updateScore(points) {
   }
 }
 
+const bubbles = Array.from({ length: 28 }, () => ({
+  x: Math.random() * canvas.width,
+  y: Math.random() * canvas.height,
+  radius: 2 + Math.random() * 5,
+  speed: 18 + Math.random() * 32,
+  drift: (Math.random() - 0.5) * 14,
+}));
+
 function clearScreen() {
-  ctx.fillStyle = "#020617";
+  const oceanGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  oceanGrad.addColorStop(0, "#0ea5e9");
+  oceanGrad.addColorStop(0.35, "#0369a1");
+  oceanGrad.addColorStop(1, "#062033");
+  ctx.fillStyle = oceanGrad;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 }
 
-function render(deltaTime) {
+function drawOceanBackground(deltaTime, timeSec) {
   clearScreen();
 
-  // Draw subtle background grid for the game screen
-  ctx.strokeStyle = "rgba(51, 65, 85, 0.35)";
-  ctx.lineWidth = 1;
-  const gridSize = 40;
-
-  for (let x = 0; x <= canvas.width; x += gridSize) {
+  // Sunbeams from the surface
+  ctx.save();
+  for (let i = 0; i < 4; i++) {
+    const beamX = 120 + i * 190 + Math.sin(timeSec * 0.4 + i) * 15;
+    const beamGrad = ctx.createLinearGradient(beamX, 0, beamX + 60, canvas.height * 0.85);
+    beamGrad.addColorStop(0, "rgba(224, 242, 254, 0.16)");
+    beamGrad.addColorStop(1, "rgba(224, 242, 254, 0)");
+    ctx.fillStyle = beamGrad;
     ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, canvas.height);
+    ctx.moveTo(beamX - 25, 0);
+    ctx.lineTo(beamX + 35, 0);
+    ctx.lineTo(beamX + 120, canvas.height * 0.85);
+    ctx.lineTo(beamX - 60, canvas.height * 0.85);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Gentle ocean floor silhouette
+  ctx.fillStyle = "#041827";
+  ctx.beginPath();
+  ctx.moveTo(0, canvas.height);
+  for (let x = 0; x <= canvas.width; x += 20) {
+    const y = canvas.height - 32 + Math.sin(x * 0.015) * 10 + Math.cos(x * 0.03) * 5;
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(canvas.width, canvas.height);
+  ctx.closePath();
+  ctx.fill();
+
+  // Rising bubbles
+  ctx.strokeStyle = "rgba(186, 230, 253, 0.55)";
+  ctx.fillStyle = "rgba(224, 242, 254, 0.18)";
+  ctx.lineWidth = 1.2;
+
+  for (const b of bubbles) {
+    b.y -= b.speed * deltaTime;
+    b.x += b.drift * deltaTime;
+    if (b.y + b.radius < 0) {
+      b.y = canvas.height + b.radius;
+      b.x = Math.random() * canvas.width;
+    }
+
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
   }
+}
 
-  for (let y = 0; y <= canvas.height; y += gridSize) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(canvas.width, y);
-    ctx.stroke();
-  }
+function render(deltaTime, timestamp = 0) {
+  drawOceanBackground(deltaTime, timestamp / 1000);
 
   // Placeholder ready indicator when running
   if (gameState.running) {
-    ctx.fillStyle = "#38bdf8";
+    ctx.fillStyle = "#e0f2fe";
     ctx.font = "600 18px system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("Game Screen Ready", canvas.width / 2, canvas.height / 2);
+    ctx.fillText("Ocean Odyssey — Ready to Play", canvas.width / 2, canvas.height / 2);
   }
 }
 
@@ -66,7 +112,7 @@ function gameLoop(timestamp) {
   const deltaTime = (timestamp - gameState.lastTime) / 1000;
   gameState.lastTime = timestamp;
 
-  render(deltaTime);
+  render(deltaTime, timestamp);
 
   if (gameState.running) {
     requestAnimationFrame(gameLoop);
