@@ -352,6 +352,8 @@ function updatePlayer(deltaTime) {
     player.vy = isZeroFriction ? -player.vy * 0.7 : 0;
   }
 
+  resolveObstacleCollisions(isZeroFriction);
+
   if (player.interactTimer > 0) {
     player.interactTimer = Math.max(0, player.interactTimer - deltaTime);
   }
@@ -362,6 +364,45 @@ function updatePlayer(deltaTime) {
     if (unit.fieldPulse > 0) {
       unit.fieldPulse = Math.max(0, unit.fieldPulse - deltaTime * 2.2);
     }
+  }
+}
+
+function pushOutOfEllipse(cx, cy, rx, ry, isZeroFriction) {
+  const ex = rx + player.radius;
+  const ey = ry + player.radius;
+  const dx = player.x - cx;
+  const dy = player.y - cy;
+  const normDist = Math.hypot(dx / ex, dy / ey);
+
+  if (normDist < 1 && normDist > 0.0001) {
+    const scale = 1 / normDist;
+    player.x = cx + dx * scale;
+    player.y = cy + dy * scale;
+
+    // Cancel or softly bounce velocity into the obstacle
+    const nx = dx / ex;
+    const ny = dy / ey;
+    const len = Math.hypot(nx, ny) || 1;
+    const ux = nx / len;
+    const uy = ny / len;
+    const dot = player.vx * ux + player.vy * uy;
+    if (dot < 0) {
+      const bounce = isZeroFriction ? 1.5 : 1;
+      player.vx -= bounce * dot * ux;
+      player.vy -= bounce * dot * uy;
+    }
+  }
+}
+
+function resolveObstacleCollisions(isZeroFriction) {
+  // Coastal rock obstacles
+  for (const r of rocks) {
+    pushOutOfEllipse(r.x, r.y - r.ry * 0.25, r.rx * 0.9, r.ry * 0.75, isZeroFriction);
+  }
+
+  // Tidepool barriers
+  for (const pool of tidepools) {
+    pushOutOfEllipse(pool.x, pool.y, pool.rx + 4, pool.ry + 3, isZeroFriction);
   }
 }
 
