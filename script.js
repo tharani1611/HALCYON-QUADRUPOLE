@@ -13,6 +13,7 @@ const gameState = {
   highScore: Number(localStorage.getItem("gameHighScore") || 0),
   lastTime: 0,
   room: "high", // "high" = High-Friction Room, "zero" = Zero-Friction Room
+  tideLevel: 0.5, // 0 = Low Tide, 1 = High Tide
 };
 
 const keys = {
@@ -147,7 +148,7 @@ function drawSeagull(x, y, flap) {
 function drawSeasideBackground(deltaTime, timeSec) {
   clearScreen();
 
-  // Warm sun
+  // Warm sun & recurring Moon-Tide orb
   const sunGrad = ctx.createRadialGradient(680, 75, 10, 680, 75, 70);
   sunGrad.addColorStop(0, "rgba(254, 249, 195, 0.95)");
   sunGrad.addColorStop(0.4, "rgba(253, 224, 71, 0.45)");
@@ -156,6 +157,19 @@ function drawSeasideBackground(deltaTime, timeSec) {
   ctx.beginPath();
   ctx.arc(680, 75, 70, 0, Math.PI * 2);
   ctx.fill();
+
+  // Moon-tide indicator in the sky (glows brighter at high tide)
+  const moonGlow = 0.25 + gameState.tideLevel * 0.55;
+  ctx.save();
+  ctx.fillStyle = `rgba(224, 242, 254, ${moonGlow})`;
+  ctx.beginPath();
+  ctx.arc(585, 58, 18 + gameState.tideLevel * 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#f8fafc";
+  ctx.beginPath();
+  ctx.arc(585, 58, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 
   // Drifting clouds
   for (const c of clouds) {
@@ -179,19 +193,20 @@ function drawSeasideBackground(deltaTime, timeSec) {
   ctx.fillStyle = oceanGrad;
   ctx.fillRect(0, horizonY, canvas.width, 155);
 
-  // Animated ocean waves & seafoam
+  // Animated ocean waves & seafoam (rises and falls with the moon tide)
+  const tideOffset = (gameState.tideLevel - 0.5) * 28;
   for (let layer = 0; layer < 3; layer++) {
-    const baseY = 245 + layer * 34;
+    const baseY = 245 + layer * 34 + tideOffset * (0.4 + layer * 0.25);
     ctx.beginPath();
     ctx.moveTo(0, baseY);
     for (let x = 0; x <= canvas.width; x += 20) {
-      const y = baseY + Math.sin(x * 0.02 + timeSec * (1.2 + layer * 0.3) + layer) * (4 + layer);
+      const y = baseY + Math.sin(x * 0.02 + timeSec * (1.4 + layer * 0.35) + layer) * (5 + layer);
       ctx.lineTo(x, y);
     }
-    ctx.lineTo(canvas.width, 370);
-    ctx.lineTo(0, 370);
+    ctx.lineTo(canvas.width, 385);
+    ctx.lineTo(0, 385);
     ctx.closePath();
-    ctx.fillStyle = layer === 2 ? "rgba(224, 242, 254, 0.35)" : "rgba(14, 165, 233, 0.45)";
+    ctx.fillStyle = layer === 2 ? "rgba(224, 242, 254, 0.42)" : "rgba(14, 165, 233, 0.48)";
     ctx.fill();
   }
 
@@ -321,6 +336,11 @@ function updatePlayer(deltaTime) {
 
   player.x += player.vx * deltaTime;
   player.y += player.vy * deltaTime;
+
+  // Tide current gently pushes the player during high tide
+  if (gameState.tideLevel > 0.65 && player.y > 320) {
+    player.x += (gameState.tideLevel - 0.65) * 45 * deltaTime;
+  }
 
   // Keep player inside the game screen (bounce softly in zero-friction)
   if (player.x < player.radius || player.x > canvas.width - player.radius) {
@@ -644,7 +664,8 @@ function updateIons(deltaTime, timeSec) {
       }
     } else {
       const isZeroFriction = gameState.room === "zero";
-      const speedMult = isZeroFriction ? 1.45 : 0.9;
+      const tideSpeedMult = 0.85 + gameState.tideLevel * 0.4;
+      const speedMult = (isZeroFriction ? 1.45 : 0.9) * tideSpeedMult;
       const wobbleAmp = isZeroFriction ? 18 : 6;
       const step = ion.speed * speedMult * deltaTime;
       const wobble = Math.sin(timeSec * 5 + ion.phase) * wobbleAmp * deltaTime;
@@ -714,6 +735,18 @@ function drawRoomIndicator() {
   ctx.font = "700 12px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.fillText(label, 109, 33);
+
+  // Tide state badge
+  const isHighTide = gameState.tideLevel >= 0.5;
+  ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+  ctx.strokeStyle = isHighTide ? "#2dd4bf" : "#94a3b8";
+  ctx.beginPath();
+  ctx.roundRect(14, 50, 150, 26, 13);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = isHighTide ? "#5eead4" : "#cbd5e1";
+  ctx.fillText(isHighTide ? "HIGH TIDE" : "LOW TIDE", 89, 67);
   ctx.restore();
 }
 
@@ -735,6 +768,9 @@ function render(deltaTime, timestamp = 0) {
 function gameLoop(timestamp) {
   const deltaTime = Math.min((timestamp - gameState.lastTime) / 1000, 0.05);
   gameState.lastTime = timestamp;
+
+  // Recurring moon-tide cycle
+  gameState.tideLevel = 0.5 + 0.5 * Math.sin((timestamp / 1000) * 0.35);
 
   if (gameState.running) {
     updatePlayer(deltaTime);
