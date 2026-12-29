@@ -32,11 +32,12 @@ const player = {
   interactTimer: 0,
   // Four poles: Top, Right, Bottom, Left (1 = North/Outward, -1 = South/Inward)
   poles: [1, -1, 1, -1],
+  fieldPulse: 0,
 };
 
 const magneticUnits = [
-  { x: 235, y: 425, radius: 14, poles: [1, -1, 1, -1] },
-  { x: 475, y: 438, radius: 14, poles: [-1, 1, -1, 1] },
+  { x: 235, y: 425, radius: 14, poles: [1, -1, 1, -1], fieldPulse: 0 },
+  { x: 475, y: 438, radius: 14, poles: [-1, 1, -1, 1], fieldPulse: 0 },
 ];
 
 const tubeWaypoints = [
@@ -316,11 +317,20 @@ function updatePlayer(deltaTime) {
   if (player.interactTimer > 0) {
     player.interactTimer = Math.max(0, player.interactTimer - deltaTime);
   }
+  if (player.fieldPulse > 0) {
+    player.fieldPulse = Math.max(0, player.fieldPulse - deltaTime * 2.2);
+  }
+  for (const unit of magneticUnits) {
+    if (unit.fieldPulse > 0) {
+      unit.fieldPulse = Math.max(0, unit.fieldPulse - deltaTime * 2.2);
+    }
+  }
 }
 
 function interact() {
   if (!gameState.running) return;
   player.interactTimer = 0.35;
+  player.fieldPulse = 1;
 
   // Check if player is near any tidepool to collect a pearl/shell
   for (const pool of tidepools) {
@@ -410,14 +420,60 @@ function getPolePositions(unit) {
 
 function drawQuadrupoleField(unit, timeSec) {
   const positions = getPolePositions(unit);
-  const fieldRadius = unit.radius + 32;
+  const pulse = unit.fieldPulse || 0;
+  const fieldRadius = unit.radius + 36 + pulse * 14;
 
-  // Subtle quadrupole field rings/arcs
+  // Outer glowing magnetic aura
   ctx.save();
-  ctx.strokeStyle = "rgba(186, 230, 253, 0.3)";
-  ctx.lineWidth = 1.2;
-  ctx.setLineDash([4, 4]);
-  ctx.lineDashOffset = -timeSec * 18;
+  const auraGrad = ctx.createRadialGradient(
+    unit.x,
+    unit.y,
+    unit.radius * 0.5,
+    unit.x,
+    unit.y,
+    fieldRadius + 16
+  );
+  auraGrad.addColorStop(0, `rgba(56, 189, 248, ${0.18 + pulse * 0.22})`);
+  auraGrad.addColorStop(0.6, `rgba(45, 212, 191, ${0.1 + pulse * 0.14})`);
+  auraGrad.addColorStop(1, "rgba(14, 165, 233, 0)");
+  ctx.fillStyle = auraGrad;
+  ctx.beginPath();
+  ctx.arc(unit.x, unit.y, fieldRadius + 16, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Glowing flux lines between adjacent poles (changes shape with polarity)
+  ctx.shadowBlur = 12 + pulse * 10;
+  for (let i = 0; i < 4; i++) {
+    const next = (i + 1) % 4;
+    const p1 = positions[i];
+    const p2 = positions[next];
+    const opposite = unit.poles[i] !== unit.poles[next];
+
+    ctx.strokeStyle = opposite
+      ? `rgba(56, 189, 248, ${0.65 + pulse * 0.3})`
+      : `rgba(244, 114, 182, ${0.6 + pulse * 0.3})`;
+    ctx.shadowColor = opposite ? "#38bdf8" : "#f472b6";
+    ctx.lineWidth = 2 + pulse * 1.2;
+
+    const midX = (p1.x + p2.x) / 2;
+    const midY = (p1.y + p2.y) / 2;
+    const bend = opposite ? 0.55 : 1.35 + Math.sin(timeSec * 4 + i) * 0.08;
+    const ctrlX = unit.x + (midX - unit.x) * bend;
+    const ctrlY = unit.y + (midY - unit.y) * bend;
+
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.quadraticCurveTo(ctrlX, ctrlY, p2.x, p2.y);
+    ctx.stroke();
+  }
+
+  // Animated dashed field ring
+  ctx.shadowBlur = 8;
+  ctx.shadowColor = "#7dd3fc";
+  ctx.strokeStyle = `rgba(186, 230, 253, ${0.35 + pulse * 0.35})`;
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([5, 6]);
+  ctx.lineDashOffset = -timeSec * 22;
   ctx.beginPath();
   ctx.arc(unit.x, unit.y, fieldRadius, 0, Math.PI * 2);
   ctx.stroke();
@@ -466,6 +522,7 @@ function drawQuadrupoleField(unit, timeSec) {
 
 function flipPole(unit, poleIndex) {
   unit.poles[poleIndex] *= -1;
+  unit.fieldPulse = 1;
 }
 
 function rotatePoles(unit, clockwise = true) {
@@ -474,6 +531,7 @@ function rotatePoles(unit, clockwise = true) {
   } else {
     unit.poles.push(unit.poles.shift());
   }
+  unit.fieldPulse = 1;
 }
 
 function drawTube(timeSec) {
