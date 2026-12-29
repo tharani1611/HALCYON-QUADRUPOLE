@@ -14,6 +14,8 @@ const gameState = {
   lastTime: 0,
   room: "high", // "high" = High-Friction Room, "zero" = Zero-Friction Room
   tideLevel: 0.5, // 0 = Low Tide, 1 = High Tide
+  tideReceding: false,
+  level: 1, // 1 = Easy Tutorial, 2 = Advanced Multi-Node
 };
 
 const keys = {
@@ -38,10 +40,21 @@ const player = {
   fieldPulse: 0,
 };
 
-const magneticUnits = [
+const level1Units = [
   { x: 235, y: 425, radius: 14, poles: [1, -1, 1, -1], fieldPulse: 0 },
   { x: 475, y: 438, radius: 14, poles: [-1, 1, -1, 1], fieldPulse: 0 },
 ];
+
+const level2Units = [
+  { x: 180, y: 230, radius: 14, poles: [1, -1, 1, -1], fieldPulse: 0 },
+  { x: 260, y: 340, radius: 14, poles: [-1, 1, -1, 1], fieldPulse: 0 },
+  { x: 400, y: 375, radius: 14, poles: [1, 1, -1, -1], fieldPulse: 0 },
+  { x: 520, y: 270, radius: 14, poles: [-1, -1, 1, 1], fieldPulse: 0 },
+];
+
+function getActiveUnits() {
+  return gameState.level === 2 ? level2Units : level1Units;
+}
 
 const tubeWaypoints = [
   { x: 45, y: 260 },
@@ -76,6 +89,10 @@ highScoreEl.textContent = gameState.highScore;
 function updateScore(points) {
   gameState.score += points;
   scoreEl.textContent = gameState.score;
+
+  if (gameState.score >= 100 && gameState.level === 1) {
+    gameState.level = 2;
+  }
 
   if (gameState.score > gameState.highScore) {
     gameState.highScore = gameState.score;
@@ -337,6 +354,12 @@ function updatePlayer(deltaTime) {
   player.x += player.vx * deltaTime;
   player.y += player.vy * deltaTime;
 
+  // Active receding moon-tide hazard in Level 2
+  if (gameState.level === 2 && gameState.tideReceding) {
+    player.y -= 38 * deltaTime;
+    player.x += Math.sin(performance.now() * 0.004) * 28 * deltaTime;
+  }
+
   // Keep player inside the game screen (bounce softly in zero-friction)
   if (player.x < player.radius || player.x > canvas.width - player.radius) {
     player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x));
@@ -355,7 +378,7 @@ function updatePlayer(deltaTime) {
   if (player.fieldPulse > 0) {
     player.fieldPulse = Math.max(0, player.fieldPulse - deltaTime * 2.2);
   }
-  for (const unit of magneticUnits) {
+  for (const unit of getActiveUnits()) {
     if (unit.fieldPulse > 0) {
       unit.fieldPulse = Math.max(0, unit.fieldPulse - deltaTime * 2.2);
     }
@@ -701,7 +724,8 @@ function updateIons(deltaTime, timeSec) {
     } else {
       const isZeroFriction = gameState.room === "zero";
       const tideSpeedMult = 0.85 + gameState.tideLevel * 0.4;
-      const speedMult = (isZeroFriction ? 1.45 : 0.9) * tideSpeedMult;
+      const levelSpeedMult = gameState.level === 2 ? 1.5 : 1.0;
+      const speedMult = (isZeroFriction ? 1.45 : 0.9) * tideSpeedMult * levelSpeedMult;
       const wobbleAmp = isZeroFriction ? 18 : 6;
       const step = ion.speed * speedMult * deltaTime;
       const wobble = Math.sin(timeSec * 5 + ion.phase) * wobbleAmp * deltaTime;
@@ -774,22 +798,29 @@ function drawRoomIndicator() {
 
   // Tide state badge
   const isHighTide = gameState.tideLevel >= 0.5;
+  const isHazard = gameState.level === 2 && gameState.tideReceding;
   ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
-  ctx.strokeStyle = isHighTide ? "#2dd4bf" : "#94a3b8";
+  ctx.strokeStyle = isHazard ? "#f43f5e" : isHighTide ? "#2dd4bf" : "#94a3b8";
   ctx.beginPath();
-  ctx.roundRect(14, 50, 150, 26, 13);
+  ctx.roundRect(14, 50, 175, 26, 13);
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = isHighTide ? "#5eead4" : "#cbd5e1";
-  ctx.fillText(isHighTide ? "HIGH TIDE" : "LOW TIDE", 89, 67);
+  ctx.fillStyle = isHazard ? "#fda4af" : isHighTide ? "#5eead4" : "#cbd5e1";
+  ctx.fillText(
+    isHazard ? "RECEDING TIDE HAZARD" : isHighTide ? "HIGH TIDE" : "LOW TIDE",
+    101,
+    67
+  );
   ctx.restore();
 }
 
 function drawTutorialHint() {
   const hint =
-    gameState.score > 0
-      ? "Great! Ions reached GOAL. Keep guiding them!"
+    gameState.level === 2
+      ? "Level 2 (Multi-Node): Fast ions & receding tide hazards! (Press L to switch level)"
+      : gameState.score > 0
+      ? "Great! Reach 100 pts for Level 2 (or press L)"
       : "Level 1: Click poles (or press 1-4 / Q / E) to guide ions to GOAL";
 
   ctx.save();
@@ -811,7 +842,7 @@ function render(deltaTime, timestamp = 0) {
   drawTube(timeSec);
   drawIons(timeSec);
 
-  for (const unit of magneticUnits) {
+  for (const unit of getActiveUnits()) {
     drawQuadrupoleField(unit, timeSec);
   }
 
@@ -826,7 +857,9 @@ function gameLoop(timestamp) {
   gameState.lastTime = timestamp;
 
   // Recurring moon-tide cycle
+  const prevTide = gameState.tideLevel;
   gameState.tideLevel = 0.5 + 0.5 * Math.sin((timestamp / 1000) * 0.35);
+  gameState.tideReceding = gameState.tideLevel < prevTide;
 
   if (gameState.running) {
     updatePlayer(deltaTime);
@@ -883,6 +916,9 @@ window.addEventListener("keydown", (event) => {
   if (event.code === "KeyQ") rotatePoles(player, false);
   if (event.code === "KeyE") rotatePoles(player, true);
   if (event.code === "KeyR") toggleRoom();
+  if (event.code === "KeyL") {
+    gameState.level = gameState.level === 1 ? 2 : 1;
+  }
 });
 
 canvas.addEventListener("click", (event) => {
@@ -892,7 +928,7 @@ canvas.addEventListener("click", (event) => {
   const clickX = (event.clientX - rect.left) * scaleX;
   const clickY = (event.clientY - rect.top) * scaleY;
 
-  const allUnits = [player, ...magneticUnits];
+  const allUnits = [player, ...getActiveUnits()];
   for (const unit of allUnits) {
     const positions = getPolePositions(unit);
     for (let i = 0; i < positions.length; i++) {
