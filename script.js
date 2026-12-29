@@ -29,6 +29,7 @@ const player = {
   speed: 260,
   accel: 12,
   facing: 1,
+  interactTimer: 0,
 };
 
 highScoreEl.textContent = gameState.highScore;
@@ -276,6 +277,25 @@ function updatePlayer(deltaTime) {
   // Keep player inside the game screen
   player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x));
   player.y = Math.max(player.radius + 10, Math.min(canvas.height - player.radius, player.y));
+
+  if (player.interactTimer > 0) {
+    player.interactTimer = Math.max(0, player.interactTimer - deltaTime);
+  }
+}
+
+function interact() {
+  if (!gameState.running) return;
+  player.interactTimer = 0.35;
+
+  // Check if player is near any tidepool to collect a pearl/shell
+  for (const pool of tidepools) {
+    const dx = player.x - pool.x;
+    const dy = player.y - pool.y;
+    if (Math.hypot(dx, dy) <= pool.rx + player.radius) {
+      updateScore(10);
+      break;
+    }
+  }
 }
 
 function drawPlayer(timeSec) {
@@ -288,6 +308,16 @@ function drawPlayer(timeSec) {
   ctx.beginPath();
   ctx.ellipse(0, player.radius + 2 - bob, player.radius * 0.9, 6, 0, 0, Math.PI * 2);
   ctx.fill();
+
+  // Interaction ripple ring when Spacebar is pressed
+  if (player.interactTimer > 0) {
+    const progress = 1 - player.interactTimer / 0.35;
+    ctx.strokeStyle = `rgba(224, 242, 254, ${1 - progress})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, player.radius + progress * 24, 0, Math.PI * 2);
+    ctx.stroke();
+  }
 
   // Crab legs
   ctx.strokeStyle = "#ea580c";
@@ -366,9 +396,13 @@ function startGame() {
 startBtn.addEventListener("click", startGame);
 
 window.addEventListener("keydown", (event) => {
-  if (event.code === "Space" && !gameState.running) {
+  if (event.code === "Space") {
     event.preventDefault();
-    startGame();
+    if (!gameState.running) {
+      startGame();
+    } else if (!event.repeat) {
+      interact();
+    }
     return;
   }
 
