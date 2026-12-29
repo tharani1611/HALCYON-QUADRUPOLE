@@ -39,16 +39,33 @@ const magneticUnits = [
   { x: 475, y: 438, radius: 14, poles: [-1, 1, -1, 1] },
 ];
 
-const ions = Array.from({ length: 18 }, (_, i) => ({
-  x: 60 + Math.random() * (canvas.width - 120),
-  y: 120 + Math.random() * (canvas.height - 160),
-  vx: (Math.random() - 0.5) * 55,
-  vy: (Math.random() - 0.5) * 40,
-  radius: 3.5 + Math.random() * 2.5,
-  charge: i % 2 === 0 ? 1 : -1,
-  phase: Math.random() * Math.PI * 2,
-  trail: [],
-}));
+const tubeWaypoints = [
+  { x: 45, y: 260 },
+  { x: 180, y: 230 },
+  { x: 260, y: 340 },
+  { x: 400, y: 375 },
+  { x: 520, y: 270 },
+  { x: 645, y: 295 },
+  { x: 745, y: 225 },
+];
+
+const tubeRadius = 24;
+let destinationPulse = 0;
+
+const ions = Array.from({ length: 12 }, (_, i) => {
+  const start = tubeWaypoints[0];
+  return {
+    x: start.x,
+    y: start.y + (Math.random() - 0.5) * 16,
+    waypointIndex: 1,
+    speed: 65 + Math.random() * 25,
+    radius: 4 + Math.random() * 2,
+    charge: i % 2 === 0 ? 1 : -1,
+    phase: Math.random() * Math.PI * 2,
+    delay: i * 0.65,
+    trail: [],
+  };
+});
 
 highScoreEl.textContent = gameState.highScore;
 
@@ -459,24 +476,104 @@ function rotatePoles(unit, clockwise = true) {
   }
 }
 
+function drawTube(timeSec) {
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  // Outer tube casing
+  ctx.strokeStyle = "rgba(14, 116, 144, 0.55)";
+  ctx.lineWidth = tubeRadius * 2 + 8;
+  ctx.beginPath();
+  ctx.moveTo(tubeWaypoints[0].x, tubeWaypoints[0].y);
+  for (let i = 1; i < tubeWaypoints.length; i++) {
+    ctx.lineTo(tubeWaypoints[i].x, tubeWaypoints[i].y);
+  }
+  ctx.stroke();
+
+  // Inner translucent glass channel
+  ctx.strokeStyle = "rgba(186, 230, 253, 0.25)";
+  ctx.lineWidth = tubeRadius * 2;
+  ctx.stroke();
+
+  // Animated flow guide line inside the tube
+  ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+  ctx.lineWidth = 3;
+  ctx.setLineDash([12, 14]);
+  ctx.lineDashOffset = -timeSec * 45;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Entrance ring
+  const start = tubeWaypoints[0];
+  ctx.fillStyle = "rgba(56, 189, 248, 0.35)";
+  ctx.strokeStyle = "#7dd3fc";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(start.x, start.y, tubeRadius * 0.85, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Destination portal at the end of the tube
+  const dest = tubeWaypoints[tubeWaypoints.length - 1];
+  const pulseScale = 1 + Math.sin(timeSec * 4) * 0.08 + destinationPulse * 0.35;
+  ctx.fillStyle = destinationPulse > 0 ? "rgba(45, 212, 191, 0.65)" : "rgba(45, 212, 191, 0.35)";
+  ctx.strokeStyle = "#2dd4bf";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(dest.x, dest.y, tubeRadius * 0.95 * pulseScale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#f0fdfa";
+  ctx.font = "700 11px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("GOAL", dest.x, dest.y + 4);
+
+  ctx.restore();
+}
+
 function updateIons(deltaTime, timeSec) {
+  if (destinationPulse > 0) {
+    destinationPulse = Math.max(0, destinationPulse - deltaTime * 2.5);
+  }
+
   for (const ion of ions) {
+    if (ion.delay > 0) {
+      ion.delay -= deltaTime;
+      continue;
+    }
+
     // Save recent positions for a smooth glowing trail
     ion.trail.push({ x: ion.x, y: ion.y });
     if (ion.trail.length > 8) ion.trail.shift();
 
-    // Gentle automatic drift + wave motion
-    ion.x += (ion.vx + Math.sin(timeSec * 1.8 + ion.phase) * 14) * deltaTime;
-    ion.y += (ion.vy + Math.cos(timeSec * 1.5 + ion.phase) * 12) * deltaTime;
+    const target = tubeWaypoints[ion.waypointIndex];
+    const dx = target.x - ion.x;
+    const dy = target.y - ion.y;
+    const dist = Math.hypot(dx, dy);
 
-    // Softly bounce off screen edges
-    if (ion.x < 16 || ion.x > canvas.width - 16) {
-      ion.vx *= -1;
-      ion.x = Math.max(16, Math.min(canvas.width - 16, ion.x));
-    }
-    if (ion.y < 80 || ion.y > canvas.height - 16) {
-      ion.vy *= -1;
-      ion.y = Math.max(80, Math.min(canvas.height - 16, ion.y));
+    if (dist < 10) {
+      ion.waypointIndex += 1;
+
+      // Detect when ion reaches the destination
+      if (ion.waypointIndex >= tubeWaypoints.length) {
+        updateScore(25);
+        destinationPulse = 1;
+        ion.waypointIndex = 1;
+        ion.x = tubeWaypoints[0].x;
+        ion.y = tubeWaypoints[0].y + (Math.random() - 0.5) * 16;
+        ion.trail = [];
+        continue;
+      }
+    } else {
+      const step = ion.speed * deltaTime;
+      const wobble = Math.sin(timeSec * 5 + ion.phase) * 10 * deltaTime;
+      const nx = dx / dist;
+      const ny = dy / dist;
+      // Move along tube direction with subtle perpendicular oscillation
+      ion.x += nx * step - ny * wobble;
+      ion.y += ny * step + nx * wobble;
     }
   }
 }
@@ -524,6 +621,7 @@ function drawIons(timeSec) {
 function render(deltaTime, timestamp = 0) {
   const timeSec = timestamp / 1000;
   drawSeasideBackground(deltaTime, timeSec);
+  drawTube(timeSec);
   drawIons(timeSec);
 
   for (const unit of magneticUnits) {
