@@ -39,6 +39,17 @@ const magneticUnits = [
   { x: 475, y: 438, radius: 14, poles: [-1, 1, -1, 1] },
 ];
 
+const ions = Array.from({ length: 18 }, (_, i) => ({
+  x: 60 + Math.random() * (canvas.width - 120),
+  y: 120 + Math.random() * (canvas.height - 160),
+  vx: (Math.random() - 0.5) * 55,
+  vy: (Math.random() - 0.5) * 40,
+  radius: 3.5 + Math.random() * 2.5,
+  charge: i % 2 === 0 ? 1 : -1,
+  phase: Math.random() * Math.PI * 2,
+  trail: [],
+}));
+
 highScoreEl.textContent = gameState.highScore;
 
 function updateScore(points) {
@@ -448,9 +459,72 @@ function rotatePoles(unit, clockwise = true) {
   }
 }
 
+function updateIons(deltaTime, timeSec) {
+  for (const ion of ions) {
+    // Save recent positions for a smooth glowing trail
+    ion.trail.push({ x: ion.x, y: ion.y });
+    if (ion.trail.length > 8) ion.trail.shift();
+
+    // Gentle automatic drift + wave motion
+    ion.x += (ion.vx + Math.sin(timeSec * 1.8 + ion.phase) * 14) * deltaTime;
+    ion.y += (ion.vy + Math.cos(timeSec * 1.5 + ion.phase) * 12) * deltaTime;
+
+    // Softly bounce off screen edges
+    if (ion.x < 16 || ion.x > canvas.width - 16) {
+      ion.vx *= -1;
+      ion.x = Math.max(16, Math.min(canvas.width - 16, ion.x));
+    }
+    if (ion.y < 80 || ion.y > canvas.height - 16) {
+      ion.vy *= -1;
+      ion.y = Math.max(80, Math.min(canvas.height - 16, ion.y));
+    }
+  }
+}
+
+function drawIons(timeSec) {
+  for (const ion of ions) {
+    const isPositive = ion.charge === 1;
+    const coreColor = isPositive ? "#22d3ee" : "#e879f9";
+    const glowColor = isPositive ? "rgba(34, 211, 238, 0.45)" : "rgba(232, 121, 249, 0.45)";
+    const pulse = 1 + Math.sin(timeSec * 5 + ion.phase) * 0.22;
+
+    // Fading motion trail
+    for (let i = 0; i < ion.trail.length; i++) {
+      const t = ion.trail[i];
+      const alpha = ((i + 1) / ion.trail.length) * 0.28;
+      ctx.fillStyle = isPositive
+        ? `rgba(34, 211, 238, ${alpha})`
+        : `rgba(232, 121, 249, ${alpha})`;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, ion.radius * ((i + 1) / ion.trail.length) * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Outer glow
+    ctx.save();
+    ctx.fillStyle = glowColor;
+    ctx.beginPath();
+    ctx.arc(ion.x, ion.y, ion.radius * 2.4 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bright core
+    ctx.fillStyle = coreColor;
+    ctx.beginPath();
+    ctx.arc(ion.x, ion.y, ion.radius * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(ion.x, ion.y, ion.radius * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 function render(deltaTime, timestamp = 0) {
   const timeSec = timestamp / 1000;
   drawSeasideBackground(deltaTime, timeSec);
+  drawIons(timeSec);
 
   for (const unit of magneticUnits) {
     drawQuadrupoleField(unit, timeSec);
@@ -466,6 +540,7 @@ function gameLoop(timestamp) {
 
   if (gameState.running) {
     updatePlayer(deltaTime);
+    updateIons(deltaTime, timestamp / 1000);
   }
   render(deltaTime, timestamp);
 
