@@ -13,6 +13,24 @@ const gameState = {
   lastTime: 0,
 };
 
+const keys = {
+  left: false,
+  right: false,
+  up: false,
+  down: false,
+};
+
+const player = {
+  x: canvas.width / 2,
+  y: 390,
+  vx: 0,
+  vy: 0,
+  radius: 18,
+  speed: 260,
+  accel: 12,
+  facing: 1,
+};
+
 highScoreEl.textContent = gameState.highScore;
 
 function updateScore(points) {
@@ -226,22 +244,108 @@ function drawSeasideBackground(deltaTime, timeSec) {
   }
 }
 
-function render(deltaTime, timestamp = 0) {
-  drawSeasideBackground(deltaTime, timestamp / 1000);
+function updatePlayer(deltaTime) {
+  let inputX = 0;
+  let inputY = 0;
+  if (keys.left) inputX -= 1;
+  if (keys.right) inputX += 1;
+  if (keys.up) inputY -= 1;
+  if (keys.down) inputY += 1;
 
-  // Placeholder ready indicator when running
-  if (gameState.running) {
-    ctx.fillStyle = "#0f172a";
-    ctx.font = "700 18px system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("Ocean Odyssey — Seaside Ready", canvas.width / 2, 40);
+  // Normalize diagonal movement
+  if (inputX !== 0 && inputY !== 0) {
+    const inv = 1 / Math.SQRT2;
+    inputX *= inv;
+    inputY *= inv;
   }
+
+  if (inputX !== 0) {
+    player.facing = inputX > 0 ? 1 : -1;
+  }
+
+  const targetVx = inputX * player.speed;
+  const targetVy = inputY * player.speed;
+  const blend = 1 - Math.exp(-player.accel * deltaTime);
+
+  player.vx += (targetVx - player.vx) * blend;
+  player.vy += (targetVy - player.vy) * blend;
+
+  player.x += player.vx * deltaTime;
+  player.y += player.vy * deltaTime;
+
+  // Keep player inside the game screen
+  player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x));
+  player.y = Math.max(player.radius + 10, Math.min(canvas.height - player.radius, player.y));
+}
+
+function drawPlayer(timeSec) {
+  const bob = Math.sin(timeSec * 6) * 2;
+  ctx.save();
+  ctx.translate(player.x, player.y + bob);
+
+  // Soft shadow on sand/water
+  ctx.fillStyle = "rgba(2, 20, 32, 0.25)";
+  ctx.beginPath();
+  ctx.ellipse(0, player.radius + 2 - bob, player.radius * 0.9, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crab legs
+  ctx.strokeStyle = "#ea580c";
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
+  for (let side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const legY = -2 + i * 5;
+      ctx.beginPath();
+      ctx.moveTo(side * 12, legY);
+      ctx.lineTo(side * 22, legY + 5);
+      ctx.stroke();
+    }
+  }
+
+  // Claws
+  ctx.fillStyle = "#f97316";
+  ctx.beginPath();
+  ctx.arc(-18, -10, 6, 0, Math.PI * 2);
+  ctx.arc(18, -10, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Shell body
+  ctx.fillStyle = "#fb923c";
+  ctx.beginPath();
+  ctx.ellipse(0, 0, player.radius, player.radius * 0.78, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eyes
+  const eyeOffset = player.facing * 2;
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath();
+  ctx.arc(-6 + eyeOffset, -10, 4.5, 0, Math.PI * 2);
+  ctx.arc(6 + eyeOffset, -10, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#0f172a";
+  ctx.beginPath();
+  ctx.arc(-6 + eyeOffset * 1.4, -10, 2.2, 0, Math.PI * 2);
+  ctx.arc(6 + eyeOffset * 1.4, -10, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function render(deltaTime, timestamp = 0) {
+  const timeSec = timestamp / 1000;
+  drawSeasideBackground(deltaTime, timeSec);
+  drawPlayer(timeSec);
 }
 
 function gameLoop(timestamp) {
-  const deltaTime = (timestamp - gameState.lastTime) / 1000;
+  const deltaTime = Math.min((timestamp - gameState.lastTime) / 1000, 0.05);
   gameState.lastTime = timestamp;
 
+  if (gameState.running) {
+    updatePlayer(deltaTime);
+  }
   render(deltaTime, timestamp);
 
   if (gameState.running) {
@@ -265,7 +369,20 @@ window.addEventListener("keydown", (event) => {
   if (event.code === "Space" && !gameState.running) {
     event.preventDefault();
     startGame();
+    return;
   }
+
+  if (event.code === "ArrowLeft" || event.code === "KeyA") keys.left = true;
+  if (event.code === "ArrowRight" || event.code === "KeyD") keys.right = true;
+  if (event.code === "ArrowUp" || event.code === "KeyW") keys.up = true;
+  if (event.code === "ArrowDown" || event.code === "KeyS") keys.down = true;
+});
+
+window.addEventListener("keyup", (event) => {
+  if (event.code === "ArrowLeft" || event.code === "KeyA") keys.left = false;
+  if (event.code === "ArrowRight" || event.code === "KeyD") keys.right = false;
+  if (event.code === "ArrowUp" || event.code === "KeyW") keys.up = false;
+  if (event.code === "ArrowDown" || event.code === "KeyS") keys.down = false;
 });
 
 // Initial draw of the game screen
